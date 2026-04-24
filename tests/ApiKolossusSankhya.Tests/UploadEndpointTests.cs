@@ -1,0 +1,192 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text;
+using ApiKolossusSankhya.Tests.TestFixtures;
+using Xunit;
+
+namespace ApiKolossusSankhya.Tests;
+
+public class UploadEndpointTests : IClassFixture<ApiFixture>
+{
+    private readonly ApiFixture _fixture;
+
+    public UploadEndpointTests(ApiFixture fixture)
+    {
+        _fixture = fixture;
+    }
+
+    private HttpClient ClienteAutenticado()
+    {
+        var c = _fixture.CreateClient();
+        c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", ApiFixture.Token);
+        return c;
+    }
+
+    private static MultipartFormDataContent Form(
+        byte[] conteudo,
+        string filename,
+        string? destino = null,
+        string? metadata = null,
+        bool incluirFile = true)
+    {
+        var form = new MultipartFormDataContent();
+        if (incluirFile)
+        {
+            var fileContent = new ByteArrayContent(conteudo);
+            fileContent.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+            form.Add(fileContent, "file", filename);
+        }
+        if (destino != null)
+            form.Add(new StringContent(destino), "destino");
+        if (metadata != null)
+            form.Add(new StringContent(metadata, Encoding.UTF8, "application/json"), "metadata");
+        return form;
+    }
+
+    [Fact]
+    public async Task Upload_sem_authorization_retorna_401()
+    {
+        using var client = _fixture.CreateClient();
+        using var resp = await client.PostAsync("/api/arquivos", Form(new byte[] { 1 }, "a.xml"));
+        Assert.Equal(HttpStatusCode.Unauthorized, resp.StatusCode);
+    }
+
+    [Fact]
+    public async Task Upload_com_token_errado_retorna_401()
+    {
+        using var client = _fixture.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "errado");
+        using var resp = await client.PostAsync("/api/arquivos", Form(new byte[] { 1 }, "a.xml"));
+        Assert.Equal(HttpStatusCode.Unauthorized, resp.StatusCode);
+    }
+
+    [Fact]
+    public async Task Upload_sem_campo_file_retorna_400()
+    {
+        using var client = ClienteAutenticado();
+        using var resp = await client.PostAsync("/api/arquivos", Form(Array.Empty<byte>(), "a.xml", incluirFile: false));
+        Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+        var body = await resp.Content.ReadFromJsonAsync<ErroResponse>();
+        Assert.Equal("FILE_AUSENTE", body!.codigo);
+    }
+
+    [Fact]
+    public async Task Upload_com_extensao_invalida_retorna_415()
+    {
+        using var client = ClienteAutenticado();
+        using var resp = await client.PostAsync("/api/arquivos", Form(new byte[] { 1 }, "malware.exe"));
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, resp.StatusCode);
+        var body = await resp.Content.ReadFromJsonAsync<ErroResponse>();
+        Assert.Equal("EXTENSAO_INVALIDA", body!.codigo);
+    }
+
+    [Fact]
+    public async Task Upload_com_arquivo_acima_do_limite_retorna_413()
+    {
+        using var client = ClienteAutenticado();
+        var grande = new byte[2 * 1024 * 1024]; // 2MB, limite no fixture e 1MB
+        using var resp = await client.PostAsync("/api/arquivos", Form(grande, "grande.xml"));
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, resp.StatusCode);
+    }
+
+    [Fact]
+    public async Task Upload_com_destino_invalido_retorna_400()
+    {
+        using var client = ClienteAutenticado();
+        using var resp = await client.PostAsync("/api/arquivos", Form(new byte[] { 1 }, "a.xml", destino: "NAO_EXISTE"));
+        Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+        var body = await resp.Content.ReadFromJsonAsync<ErroResponse>();
+        Assert.Equal("DESTINO_INVALIDO", body!.codigo);
+    }
+
+    [Fact]
+    public async Task Upload_feliz_xml_salva_arquivo_e_retorna_200()
+    {
+        using var client = ClienteAutenticado();
+        var conteudo = Encoding.UTF8.GetBytes("<cte>teste</cte>");
+        using var resp = await client.PostAsync("/api/arquivos", Form(conteudo, "cte.xml", destino: "PROD"));
+
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        var body = await resp.Content.ReadFromJsonAsync<OkResponse>();
+        Assert.NotNull(body);
+        Assert.True(body!.recebido);
+        Assert.Equal("PROD", body.destino);
+        Assert.Equal(conteudo.Length, body.tamanho_bytes);
+        Assert.True(Guid.TryParse(body.id_recebimento, out _));
+
+        var caminho = Path.Combine(_fixture.PastaProd, body.arquivo);
+        Assert.True(File.Exists(caminho));
+        Assert.Equal(conteudo, await File.ReadAllBytesAsync(caminho));
+    }
+
+    [Fact]
+    public async Task Upload_feliz_zip_salva_arquivo()
+    {
+        using var client = ClienteAutenticado();
+        var conteudo = new byte[] { 0x50, 0x4B, 0x03, 0x04 }; // header ZIP
+        using var resp = await client.PostAsync("/api/arquivos", Form(conteudo, "pacote.zip", destino: "PROD"));
+
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        var body = await resp.Content.ReadFromJsonAsync<OkResponse>();
+        Assert.EndsWith(".zip", body!.arquivo);
+    }
+
+    [Fact]
+    public async Task Upload_com_metadata_aceita_e_ignora()
+    {
+        using var client = ClienteAutenticado();
+        var meta = "{\"origem\":\"JOB\",\"qualquer\":123}";
+        using var resp = await client.PostAsync(
+            "/api/arquivos",
+            Form(new byte[] { 1, 2, 3 }, "a.xml", destino: "PROD", metadata: meta));
+
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+    }
+
+    [Fact]
+    public async Task Upload_sem_destino_usa_padrao()
+    {
+        using var client = ClienteAutenticado();
+        using var resp = await client.PostAsync("/api/arquivos", Form(new byte[] { 1 }, "a.xml"));
+
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        var body = await resp.Content.ReadFromJsonAsync<OkResponse>();
+        Assert.Equal("PROD", body!.destino);
+    }
+
+    [Fact]
+    public async Task Upload_com_header_X_Destino_usa_header_quando_campo_ausente()
+    {
+        using var client = ClienteAutenticado();
+        var form = Form(new byte[] { 1 }, "a.xml");
+        using var req = new HttpRequestMessage(HttpMethod.Post, "/api/arquivos") { Content = form };
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ApiFixture.Token);
+        req.Headers.Add("X-Destino", "HMLG");
+
+        using var resp = await client.SendAsync(req);
+
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        var body = await resp.Content.ReadFromJsonAsync<OkResponse>();
+        Assert.Equal("HMLG", body!.destino);
+    }
+
+    [Fact]
+    public async Task Upload_campo_destino_prevalece_sobre_header_X_Destino()
+    {
+        using var client = ClienteAutenticado();
+        var form = Form(new byte[] { 1 }, "a.xml", destino: "PROD");
+        using var req = new HttpRequestMessage(HttpMethod.Post, "/api/arquivos") { Content = form };
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ApiFixture.Token);
+        req.Headers.Add("X-Destino", "HMLG");
+
+        using var resp = await client.SendAsync(req);
+
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        var body = await resp.Content.ReadFromJsonAsync<OkResponse>();
+        Assert.Equal("PROD", body!.destino);
+    }
+
+    private sealed record OkResponse(bool recebido, string arquivo, string destino, long tamanho_bytes, string id_recebimento);
+    private sealed record ErroResponse(string erro, string codigo);
+}
