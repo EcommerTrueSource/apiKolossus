@@ -1,0 +1,24 @@
+# .NET
+bin/
+obj/
+out/
+dist/
+*.user
+*.suo
+
+# Logs
+logs/
+*.log
+
+# Storage (produced at runtime)
+storage/
+
+# IDE
+.vs/
+.vscode/
+.idea/
+
+# Local overrides
+appsettings.*.json
+!appsettings.json
+!appsettings.Production.json.sample
