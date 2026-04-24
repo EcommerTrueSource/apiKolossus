@@ -1,0 +1,13 @@
+{
+  "Api": {
+    "Token": "TROQUE-POR-UM-TOKEN-FORTE-DE-32-CARACTERES",
+    "Storage": {
+      "Destinos": {
+        "PROD": "/var/lib/kolossus/prod",
+        "HMLG": "/var/lib/kolossus/hmlg"
+      },
+      "DestinoPadrao": "PROD",
+      "MaxFileSizeMB": 500
+    }
+  }
+}
