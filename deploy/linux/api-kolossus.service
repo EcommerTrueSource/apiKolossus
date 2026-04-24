@@ -1,0 +1,21 @@
+[Unit]
+Description=API Kolossus Sankhya
+After=network.target
+
+[Service]
+Type=notify
+WorkingDirectory=/opt/api-kolossus
+ExecStart=/opt/api-kolossus/ApiKolossusSankhya
+Restart=on-failure
+RestartSec=5
+User=kolossus
+Group=kolossus
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=ASPNETCORE_URLS=http://0.0.0.0:8080
+# Preencha as variaveis abaixo com os valores reais antes de habilitar o service:
+# Environment=Api__Token=xxxxxxxxxxxxxxxxxxxx
+# Environment=Api__Storage__Destinos__PROD=/var/lib/kolossus/prod
+# Environment=Api__Storage__Destinos__HMLG=/var/lib/kolossus/hmlg
+
+[Install]
+WantedBy=multi-user.target
