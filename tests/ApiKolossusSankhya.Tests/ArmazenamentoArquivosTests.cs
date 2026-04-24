@@ -140,10 +140,8 @@ public class ArmazenamentoArquivosTests : IDisposable
             () => svc.GravarAsync("PROD", streamQuebrado, "x.xml"));
 
         var pasta = Path.Combine(_tempRoot, "prod");
-        if (Directory.Exists(pasta))
-        {
-            Assert.Empty(Directory.GetFiles(pasta));
-        }
+        Assert.True(Directory.Exists(pasta), "Pasta deve ser criada antes da falha do stream");
+        Assert.Empty(Directory.GetFiles(pasta));
     }
 
     private class StreamQueFalhaAposBytes : Stream
