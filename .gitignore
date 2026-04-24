@@ -17,6 +17,7 @@ storage/
 .vs/
 .vscode/
 .idea/
+Properties/launchSettings.json
 
 # Local overrides
 appsettings.*.json
