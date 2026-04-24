@@ -82,12 +82,16 @@ public class UploadEndpointTests : IClassFixture<ApiFixture>
     }
 
     [Fact]
-    public async Task Upload_com_arquivo_acima_do_limite_retorna_413()
+    public async Task Upload_com_arquivo_acima_do_limite_retorna_413_com_corpo_json()
     {
         using var client = ClienteAutenticado();
-        var grande = new byte[2 * 1024 * 1024]; // 2MB, limite no fixture e 1MB
-        using var resp = await client.PostAsync("/api/arquivos", Form(grande, "grande.xml"));
+        // Fixture: MaxFileSizeMB=1, Kestrel aceita ate ~2MB (maxBytesComFolga).
+        // 1.5MB fica entre os dois limites: passa pelo Kestrel, falha no check app-level.
+        var medio = new byte[(long)(1.5 * 1024 * 1024)];
+        using var resp = await client.PostAsync("/api/arquivos", Form(medio, "medio.xml"));
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, resp.StatusCode);
+        var body = await resp.Content.ReadFromJsonAsync<ErroResponse>();
+        Assert.Equal("FILE_MUITO_GRANDE", body!.codigo);
     }
 
     [Fact]

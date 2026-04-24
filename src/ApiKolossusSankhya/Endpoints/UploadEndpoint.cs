@@ -39,7 +39,9 @@ public static class UploadEndpoint
             var storage = opts.Value.Storage;
             if (file.Length > storage.MaxFileSizeBytes)
             {
-                return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+                return Results.Json(
+                    new { erro = $"Arquivo excede o limite de {storage.MaxFileSizeMB}MB", codigo = "FILE_MUITO_GRANDE" },
+                    statusCode: StatusCodes.Status413PayloadTooLarge);
             }
 
             var extensao = Path.GetExtension(file.FileName).ToLowerInvariant();
