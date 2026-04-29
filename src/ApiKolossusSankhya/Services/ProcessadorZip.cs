@@ -76,6 +76,7 @@ public sealed class ProcessadorZip
             throw new ZipInvalidoException("Arquivo zip invalido ou corrompido", ex);
         }
 
+        List<ArquivoGravado> arquivos;
         using (archive)
         {
             var stagingNorm = Path.GetFullPath(pastaStaging);
@@ -134,16 +135,13 @@ public sealed class ProcessadorZip
             var copiados = new List<string>();
             try
             {
-                var arquivos = new List<ArquivoGravado>(paraExtrair.Count);
+                arquivos = new List<ArquivoGravado>(paraExtrair.Count);
                 foreach (var (nomeOriginal, caminhoSt) in paraExtrair)
                 {
                     var copiado = await _armaz.CopiarPreservandoNomeAsync(pastaDestino, caminhoSt, nomeOriginal, ct);
                     copiados.Add(Path.Combine(pastaDestino, copiado.NomeFinal));
                     arquivos.Add(copiado);
                 }
-
-                Directory.Delete(pastaStaging, recursive: true);
-                return new ResultadoLote(idRecebimento, chaveDestino, arquivos);
             }
             catch
             {
@@ -158,5 +156,10 @@ public sealed class ProcessadorZip
                 throw;
             }
         }
+
+        // archive ja foi disposto aqui — handles do original.zip liberados,
+        // o que permite que o Directory.Delete funcione no Windows
+        Directory.Delete(pastaStaging, recursive: true);
+        return new ResultadoLote(idRecebimento, chaveDestino, arquivos);
     }
 }
