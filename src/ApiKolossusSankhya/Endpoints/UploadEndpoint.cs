@@ -11,6 +11,7 @@ public static class UploadEndpoint
         app.MapPost("/api/arquivos", async (
             HttpRequest req,
             ArmazenamentoArquivos armaz,
+            ProcessadorZip processadorZip,
             IOptions<ApiOptions> opts,
             ILogger<Program> log,
             CancellationToken ct) =>
@@ -61,6 +62,63 @@ public static class UploadEndpoint
                 return Results.BadRequest(new { erro = $"Destino '{destinoResolvido}' nao configurado", codigo = "DESTINO_INVALIDO" });
             }
 
+            var ipOrigem = req.HttpContext.Connection.RemoteIpAddress?.ToString();
+
+            if (extensao == ".zip")
+            {
+                var idRecebimento = Guid.NewGuid().ToString("D");
+                try
+                {
+                    await using var stream = file.OpenReadStream();
+                    var resultado = await processadorZip.ProcessarAsync(stream, destinoResolvido, idRecebimento, ct);
+
+                    log.LogInformation(
+                        "Lote zip recebido. Destino={Destino} Quantidade={Qtd} IdRecebimento={Id} IpOrigem={Ip}",
+                        resultado.DestinoChave, resultado.Arquivos.Count, resultado.IdRecebimento, ipOrigem);
+
+                    return Results.Ok(new
+                    {
+                        recebido = true,
+                        destino = resultado.DestinoChave,
+                        id_recebimento = resultado.IdRecebimento,
+                        quantidade = resultado.Arquivos.Count,
+                        arquivos = resultado.Arquivos.Select(a => new { nome = a.NomeFinal, tamanho_bytes = a.TamanhoBytes }).ToArray()
+                    });
+                }
+                catch (ZipInvalidoException ex)
+                {
+                    log.LogWarning(ex, "Zip invalido. IdRecebimento={Id}", idRecebimento);
+                    return Results.BadRequest(new { erro = "Arquivo zip invalido ou corrompido", codigo = "ZIP_INVALIDO" });
+                }
+                catch (ZipMuitosArquivosException ex)
+                {
+                    log.LogWarning(ex, "Zip excede MaxArquivos. IdRecebimento={Id}", idRecebimento);
+                    return Results.BadRequest(new { erro = ex.Message, codigo = "ZIP_MUITOS_ARQUIVOS" });
+                }
+                catch (ZipMuitoGrandeException ex)
+                {
+                    log.LogWarning(ex, "Zip excede MaxBytesDescompactados. IdRecebimento={Id}", idRecebimento);
+                    return Results.BadRequest(new { erro = ex.Message, codigo = "ZIP_MUITO_GRANDE_DESCOMPACTADO" });
+                }
+                catch (ZipPathInvalidoException ex)
+                {
+                    log.LogWarning(ex, "Zip-slip detectado. IdRecebimento={Id}", idRecebimento);
+                    return Results.BadRequest(new { erro = "Zip contem entry com path invalido", codigo = "ZIP_PATH_INVALIDO" });
+                }
+                catch (ZipVazioException ex)
+                {
+                    log.LogWarning(ex, "Zip sem XML. IdRecebimento={Id}", idRecebimento);
+                    return Results.BadRequest(new { erro = "Zip nao contem nenhum arquivo .xml", codigo = "ZIP_VAZIO" });
+                }
+                catch (Exception ex)
+                {
+                    log.LogError(ex, "Erro ao processar zip. IdRecebimento={Id}", idRecebimento);
+                    return Results.Json(
+                        new { erro = "Erro ao processar zip", codigo = "ERRO_IO", id_recebimento = idRecebimento },
+                        statusCode: StatusCodes.Status500InternalServerError);
+                }
+            }
+
             try
             {
                 await using var stream = file.OpenReadStream();
@@ -68,8 +126,7 @@ public static class UploadEndpoint
 
                 log.LogInformation(
                     "Arquivo recebido. Destino={Destino} Arquivo={Arquivo} Tamanho={Tamanho} IdRecebimento={Id} IpOrigem={Ip}",
-                    resultado.DestinoChave, resultado.NomeFinal, resultado.TamanhoBytes, resultado.IdRecebimento,
-                    req.HttpContext.Connection.RemoteIpAddress?.ToString());
+                    resultado.DestinoChave, resultado.NomeFinal, resultado.TamanhoBytes, resultado.IdRecebimento, ipOrigem);
 
                 return Results.Ok(new
                 {
