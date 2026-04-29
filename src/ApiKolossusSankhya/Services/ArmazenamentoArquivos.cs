@@ -60,20 +60,41 @@ public class ArmazenamentoArquivos
         for (int tentativa = 1; tentativa <= 1000; tentativa++)
         {
             var caminhoFinal = Path.Combine(pastaDestino, candidato);
+
+            // Tentativa atomica de criar o arquivo no destino
+            FileStream? dest = null;
             try
             {
-                await using var dest = new FileStream(
+                dest = new FileStream(
                     caminhoFinal, FileMode.CreateNew, FileAccess.Write, FileShare.None,
                     bufferSize: 81920, useAsync: true);
-                await using var src = new FileStream(
-                    caminhoOrigem, FileMode.Open, FileAccess.Read, FileShare.Read,
-                    bufferSize: 81920, useAsync: true);
-                await src.CopyToAsync(dest, 81920, ct);
-                return new ArquivoGravado(candidato, dest.Length);
             }
             catch (IOException) when (File.Exists(caminhoFinal))
             {
                 candidato = $"{baseSemExt}_{tentativa + 1}{ext}";
+                continue;
+            }
+
+            // Aqui temos posse do arquivo recem-criado: copia + cleanup em caso de falha
+            try
+            {
+                await using (dest)
+                {
+                    await using var src = new FileStream(
+                        caminhoOrigem, FileMode.Open, FileAccess.Read, FileShare.Read,
+                        bufferSize: 81920, useAsync: true);
+                    await src.CopyToAsync(dest, 81920, ct);
+                    return new ArquivoGravado(candidato, dest.Length);
+                }
+            }
+            catch
+            {
+                try { if (File.Exists(caminhoFinal)) File.Delete(caminhoFinal); }
+                catch (Exception cleanupEx)
+                {
+                    _log.LogWarning(cleanupEx, "Falha ao remover arquivo parcial: {Caminho}", caminhoFinal);
+                }
+                throw;
             }
         }
 
