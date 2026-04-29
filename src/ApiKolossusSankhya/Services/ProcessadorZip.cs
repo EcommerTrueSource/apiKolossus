@@ -88,6 +88,17 @@ public sealed class ProcessadorZip
                 .Where(e => !string.IsNullOrEmpty(Path.GetFileName(e.FullName)))
                 .ToList();
 
+            // Validacao: numero de entries
+            if (entriesArquivo.Count > _storage.Zip.MaxArquivos)
+                throw new ZipMuitosArquivosException(
+                    $"Zip contem {entriesArquivo.Count} arquivos, limite e {_storage.Zip.MaxArquivos}");
+
+            // Validacao: tamanho total descompactado
+            var totalDescompactado = entriesArquivo.Sum(e => e.Length);
+            if (totalDescompactado > _storage.Zip.MaxBytesDescompactados)
+                throw new ZipMuitoGrandeException(
+                    $"Zip descompactado teria {totalDescompactado} bytes, limite e {_storage.Zip.MaxBytesDescompactados}");
+
             // Validacao zip-slip pra todos
             foreach (var entry in entriesArquivo)
             {
