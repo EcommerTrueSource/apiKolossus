@@ -33,6 +33,9 @@ Opcional:
 - `Api:Storage:DestinoPadrao` — chave usada quando o ERP nao manda `destino`.
 - `Api:Storage:MaxFileSizeMB` — default 500.
 - `Api:Storage:ExtensoesPermitidas` — default `[".xml", ".zip"]`.
+- `Api:Storage:PastaIntermediaria` — pasta usada como staging para uploads de `.zip`. Obrigatorio. Nao pode coincidir com nenhum destino. Exemplo: `./storage/_staging`.
+- `Api:Storage:Zip:MaxArquivos` — limite de entries por zip (default 1000). Excedeu → 400 `ZIP_MUITOS_ARQUIVOS`.
+- `Api:Storage:Zip:MaxBytesDescompactados` — limite total descompactado em bytes (default 2147483648 = 2 GiB). Excedeu → 400 `ZIP_MUITO_GRANDE_DESCOMPACTADO`.
 - `Api:Logging:Path` — pasta de logs rotativos, default `./logs`.
 
 Env vars (usando `__` como separador):
@@ -90,6 +93,34 @@ Respostas:
 - `413` — arquivo maior que `MaxFileSizeMB`.
 - `415` — extensao nao permitida.
 - `500` — `ERRO_IO` (falha ao gravar em disco).
+
+**Resposta 200 — upload de `.zip` (extracao de XMLs):**
+
+```json
+{
+  "recebido": true,
+  "destino": "PROD",
+  "id_recebimento": "uuid...",
+  "quantidade": 2,
+  "arquivos": [
+    { "nome": "nfe_x.xml", "tamanho_bytes": 4321 },
+    { "nome": "nfe_y.xml", "tamanho_bytes": 4322 }
+  ]
+}
+```
+
+Criterio para o cliente distinguir: presenca de `arquivos` (lista) → upload de zip; presenca de `arquivo` (string) → XML unico.
+
+**Codigos de erro adicionais (zip):**
+
+| HTTP | `codigo` | Quando |
+|------|----------|--------|
+| 400 | `ZIP_INVALIDO` | Nao e um zip valido / corrompido |
+| 400 | `ZIP_MUITOS_ARQUIVOS` | Mais entries que `Zip.MaxArquivos` |
+| 400 | `ZIP_MUITO_GRANDE_DESCOMPACTADO` | Total descompactado > `Zip.MaxBytesDescompactados` |
+| 400 | `ZIP_PATH_INVALIDO` | Entry com path traversal (zip-slip) |
+| 400 | `ZIP_VAZIO` | Zip valido, mas sem nenhum `.xml` |
+| 500 | `ERRO_IO` | Falha na copia (rollback executado, staging preservado para investigacao). Inclui `id_recebimento`. |
 
 ### `GET /health`
 
