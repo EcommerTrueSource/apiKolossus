@@ -125,15 +125,60 @@ public class UploadEndpointTests : IClassFixture<ApiFixture>
     }
 
     [Fact]
-    public async Task Upload_feliz_zip_salva_arquivo()
+    public async Task Upload_zip_com_xmls_extrai_e_retorna_lista()
     {
         using var client = ClienteAutenticado();
-        var conteudo = new byte[] { 0x50, 0x4B, 0x03, 0x04 }; // header ZIP
-        using var resp = await client.PostAsync("/api/arquivos", Form(conteudo, "pacote.zip", destino: "PROD"));
+        var zipBytes = TestFixtures.ZipBuilder.Build(
+            ("nfe1.xml", System.Text.Encoding.UTF8.GetBytes("<a/>")),
+            ("nfe2.xml", System.Text.Encoding.UTF8.GetBytes("<b/>")));
+        using var resp = await client.PostAsync("/api/arquivos", Form(zipBytes, "lote.zip", destino: "PROD"));
 
         Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
-        var body = await resp.Content.ReadFromJsonAsync<OkResponse>();
-        Assert.EndsWith(".zip", body!.arquivo);
+        var body = await resp.Content.ReadFromJsonAsync<OkResponseLote>();
+        Assert.True(body!.recebido);
+        Assert.Equal("PROD", body.destino);
+        Assert.Equal(2, body.quantidade);
+        Assert.Equal(2, body.arquivos.Length);
+        var nomes = body.arquivos.Select(a => a.nome).OrderBy(n => n).ToArray();
+        Assert.Equal(new[] { "nfe1.xml", "nfe2.xml" }, nomes);
+        Assert.True(File.Exists(Path.Combine(_fixture.PastaProd, "nfe1.xml")));
+        Assert.True(File.Exists(Path.Combine(_fixture.PastaProd, "nfe2.xml")));
+    }
+
+    [Fact]
+    public async Task Upload_zip_invalido_retorna_400_ZIP_INVALIDO()
+    {
+        using var client = ClienteAutenticado();
+        var bytes = new byte[] { 0x50, 0x4B, 0x03, 0x04, 0xFF, 0xFF };
+        using var resp = await client.PostAsync("/api/arquivos", Form(bytes, "ruim.zip", destino: "PROD"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+        var body = await resp.Content.ReadFromJsonAsync<ErroResponse>();
+        Assert.Equal("ZIP_INVALIDO", body!.codigo);
+    }
+
+    [Fact]
+    public async Task Upload_zip_sem_xml_retorna_400_ZIP_VAZIO()
+    {
+        using var client = ClienteAutenticado();
+        var zipBytes = TestFixtures.ZipBuilder.Build(("readme.txt", System.Text.Encoding.UTF8.GetBytes("nada")));
+        using var resp = await client.PostAsync("/api/arquivos", Form(zipBytes, "vazio.zip", destino: "PROD"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+        var body = await resp.Content.ReadFromJsonAsync<ErroResponse>();
+        Assert.Equal("ZIP_VAZIO", body!.codigo);
+    }
+
+    [Fact]
+    public async Task Upload_zip_com_path_traversal_retorna_400_ZIP_PATH_INVALIDO()
+    {
+        using var client = ClienteAutenticado();
+        var zipBytes = TestFixtures.ZipBuilder.Build(("../../../tmp/evil.xml", System.Text.Encoding.UTF8.GetBytes("<x/>")));
+        using var resp = await client.PostAsync("/api/arquivos", Form(zipBytes, "evil.zip", destino: "PROD"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+        var body = await resp.Content.ReadFromJsonAsync<ErroResponse>();
+        Assert.Equal("ZIP_PATH_INVALIDO", body!.codigo);
     }
 
     [Fact]
@@ -193,4 +238,6 @@ public class UploadEndpointTests : IClassFixture<ApiFixture>
 
     private sealed record OkResponse(bool recebido, string arquivo, string destino, long tamanho_bytes, string id_recebimento);
     private sealed record ErroResponse(string erro, string codigo);
+    private sealed record OkResponseLote(bool recebido, string destino, int quantidade, ArquivoItem[] arquivos, string id_recebimento);
+    private sealed record ArquivoItem(string nome, long tamanho_bytes);
 }

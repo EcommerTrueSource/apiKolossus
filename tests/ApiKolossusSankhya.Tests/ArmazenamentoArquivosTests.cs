@@ -186,4 +186,73 @@ public class ArmazenamentoArquivosTests : IDisposable
 
         Assert.Throws<KeyNotFoundException>(() => svc.ResolverPastaDestino("NAO_EXISTE"));
     }
+
+    [Fact]
+    public async Task CopiarPreservandoNomeAsync_sem_colisao_grava_com_nome_desejado()
+    {
+        var svc = CriarServico(("PROD", "prod"));
+        var pastaProd = Path.Combine(_tempRoot, "prod");
+        Directory.CreateDirectory(pastaProd);
+
+        var origem = Path.Combine(_tempRoot, "origem.xml");
+        await File.WriteAllBytesAsync(origem, new byte[] { 1, 2, 3, 4, 5 });
+
+        var resultado = await svc.CopiarPreservandoNomeAsync(pastaProd, origem, "nfe.xml");
+
+        Assert.Equal("nfe.xml", resultado.NomeFinal);
+        Assert.Equal(5, resultado.TamanhoBytes);
+        Assert.True(File.Exists(Path.Combine(pastaProd, "nfe.xml")));
+    }
+
+    [Fact]
+    public async Task CopiarPreservandoNomeAsync_uma_colisao_usa_sufixo_2()
+    {
+        var svc = CriarServico(("PROD", "prod"));
+        var pasta = Path.Combine(_tempRoot, "prod");
+        Directory.CreateDirectory(pasta);
+        await File.WriteAllBytesAsync(Path.Combine(pasta, "nfe.xml"), new byte[] { 9 });
+
+        var origem = Path.Combine(_tempRoot, "origem.xml");
+        await File.WriteAllBytesAsync(origem, new byte[] { 1, 2, 3 });
+
+        var r = await svc.CopiarPreservandoNomeAsync(pasta, origem, "nfe.xml");
+
+        Assert.Equal("nfe_2.xml", r.NomeFinal);
+        Assert.True(File.Exists(Path.Combine(pasta, "nfe_2.xml")));
+        Assert.True(File.Exists(Path.Combine(pasta, "nfe.xml")));
+    }
+
+    [Fact]
+    public async Task CopiarPreservandoNomeAsync_tres_colisoes_usa_sufixo_4()
+    {
+        var svc = CriarServico(("PROD", "prod"));
+        var pasta = Path.Combine(_tempRoot, "prod");
+        Directory.CreateDirectory(pasta);
+        await File.WriteAllBytesAsync(Path.Combine(pasta, "nfe.xml"),   new byte[] { 9 });
+        await File.WriteAllBytesAsync(Path.Combine(pasta, "nfe_2.xml"), new byte[] { 9 });
+        await File.WriteAllBytesAsync(Path.Combine(pasta, "nfe_3.xml"), new byte[] { 9 });
+
+        var origem = Path.Combine(_tempRoot, "origem.xml");
+        await File.WriteAllBytesAsync(origem, new byte[] { 1 });
+
+        var r = await svc.CopiarPreservandoNomeAsync(pasta, origem, "nfe.xml");
+
+        Assert.Equal("nfe_4.xml", r.NomeFinal);
+    }
+
+    [Fact]
+    public async Task CopiarPreservandoNomeAsync_sem_extensao_usa_sufixo_apos_nome()
+    {
+        var svc = CriarServico(("PROD", "prod"));
+        var pasta = Path.Combine(_tempRoot, "prod");
+        Directory.CreateDirectory(pasta);
+        await File.WriteAllBytesAsync(Path.Combine(pasta, "arquivo"), new byte[] { 9 });
+
+        var origem = Path.Combine(_tempRoot, "origem");
+        await File.WriteAllBytesAsync(origem, new byte[] { 1 });
+
+        var r = await svc.CopiarPreservandoNomeAsync(pasta, origem, "arquivo");
+
+        Assert.Equal("arquivo_2", r.NomeFinal);
+    }
 }
