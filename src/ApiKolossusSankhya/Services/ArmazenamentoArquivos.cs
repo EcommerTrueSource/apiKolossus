@@ -11,7 +11,9 @@ public sealed record ResultadoGravacao(
     long TamanhoBytes,
     string IdRecebimento);
 
-public sealed class ArmazenamentoArquivos
+public sealed record ArquivoGravado(string NomeFinal, long TamanhoBytes);
+
+public class ArmazenamentoArquivos
 {
     private readonly StorageOptions _storage;
     private readonly NomeadorArquivo _nomeador;
@@ -41,6 +43,41 @@ public sealed class ArmazenamentoArquivos
         if (!_storage.Destinos.TryGetValue(chave, out var pasta))
             throw new KeyNotFoundException($"Destino '{chave}' nao configurado");
         return pasta;
+    }
+
+    public virtual async Task<ArquivoGravado> CopiarPreservandoNomeAsync(
+        string pastaDestino,
+        string caminhoOrigem,
+        string nomeDesejado,
+        CancellationToken ct = default)
+    {
+        Directory.CreateDirectory(pastaDestino);
+
+        var baseSemExt = Path.GetFileNameWithoutExtension(nomeDesejado);
+        var ext = Path.GetExtension(nomeDesejado);
+        var candidato = nomeDesejado;
+
+        for (int tentativa = 1; tentativa <= 1000; tentativa++)
+        {
+            var caminhoFinal = Path.Combine(pastaDestino, candidato);
+            try
+            {
+                await using var dest = new FileStream(
+                    caminhoFinal, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                    bufferSize: 81920, useAsync: true);
+                await using var src = new FileStream(
+                    caminhoOrigem, FileMode.Open, FileAccess.Read, FileShare.Read,
+                    bufferSize: 81920, useAsync: true);
+                await src.CopyToAsync(dest, 81920, ct);
+                return new ArquivoGravado(candidato, dest.Length);
+            }
+            catch (IOException) when (File.Exists(caminhoFinal))
+            {
+                candidato = $"{baseSemExt}_{tentativa + 1}{ext}";
+            }
+        }
+
+        throw new IOException($"Nao foi possivel resolver colisao de nome para '{nomeDesejado}' apos 1000 tentativas");
     }
 
     public async Task<ResultadoGravacao> GravarAsync(
