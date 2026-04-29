@@ -36,6 +36,13 @@ public sealed class ArmazenamentoArquivos
 
     public bool DestinoExiste(string chave) => _storage.Destinos.ContainsKey(chave);
 
+    public string ResolverPastaDestino(string chave)
+    {
+        if (!_storage.Destinos.TryGetValue(chave, out var pasta))
+            throw new KeyNotFoundException($"Destino '{chave}' nao configurado");
+        return pasta;
+    }
+
     public async Task<ResultadoGravacao> GravarAsync(
         string chaveDestino,
         Stream conteudo,

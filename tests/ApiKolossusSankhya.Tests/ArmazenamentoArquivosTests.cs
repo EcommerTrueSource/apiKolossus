@@ -168,4 +168,22 @@ public class ArmazenamentoArquivosTests : IDisposable
         public override void SetLength(long value) => throw new NotSupportedException();
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
+
+    [Fact]
+    public void ResolverPastaDestino_retorna_caminho_da_chave()
+    {
+        var svc = CriarServico(("PROD", "prod"), ("HMLG", "hmlg"));
+
+        var pasta = svc.ResolverPastaDestino("PROD");
+
+        Assert.Equal(Path.Combine(_tempRoot, "prod"), pasta);
+    }
+
+    [Fact]
+    public void ResolverPastaDestino_chave_invalida_lanca_KeyNotFoundException()
+    {
+        var svc = CriarServico(("PROD", "prod"));
+
+        Assert.Throws<KeyNotFoundException>(() => svc.ResolverPastaDestino("NAO_EXISTE"));
+    }
 }
