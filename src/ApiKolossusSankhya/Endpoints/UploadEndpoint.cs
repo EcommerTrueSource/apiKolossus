@@ -67,8 +67,9 @@ public static class UploadEndpoint
                 var resultado = await armaz.GravarAsync(destinoResolvido, stream, file.FileName, ct);
 
                 log.LogInformation(
-                    "Arquivo recebido. Destino={Destino} Arquivo={Arquivo} Tamanho={Tamanho} IdRecebimento={Id}",
-                    resultado.DestinoChave, resultado.NomeFinal, resultado.TamanhoBytes, resultado.IdRecebimento);
+                    "Arquivo recebido. Destino={Destino} Arquivo={Arquivo} Tamanho={Tamanho} IdRecebimento={Id} IpOrigem={Ip}",
+                    resultado.DestinoChave, resultado.NomeFinal, resultado.TamanhoBytes, resultado.IdRecebimento,
+                    req.HttpContext.Connection.RemoteIpAddress?.ToString());
 
                 return Results.Ok(new
                 {

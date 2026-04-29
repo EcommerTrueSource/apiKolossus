@@ -82,7 +82,14 @@ catch (Exception ex)
     Environment.Exit(5);
 }
 
-app.UseSerilogRequestLogging();
+app.UseSerilogRequestLogging(opts =>
+{
+    opts.EnrichDiagnosticContext = (diag, ctx) =>
+    {
+        diag.Set("RemoteIp", ctx.Connection.RemoteIpAddress?.ToString());
+        diag.Set("UserAgent", ctx.Request.Headers.UserAgent.ToString());
+    };
+});
 app.UseBearerToken();
 app.MapHealth();
 app.MapUpload();
