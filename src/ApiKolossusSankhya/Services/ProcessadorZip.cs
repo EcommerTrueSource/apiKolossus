@@ -54,22 +54,11 @@ public sealed class ProcessadorZip
         CancellationToken ct = default)
     {
         var pastaDestino = _armaz.ResolverPastaDestino(chaveDestino);
-        var pastaStaging = Path.Combine(_storage.PastaIntermediaria, idRecebimento);
-        var pastaExtraido = Path.Combine(pastaStaging, "extraido");
-        Directory.CreateDirectory(pastaExtraido);
-
-        var caminhoZip = Path.Combine(pastaStaging, "original.zip");
-        await using (var dest = new FileStream(
-            caminhoZip, FileMode.CreateNew, FileAccess.Write, FileShare.None,
-            bufferSize: 81920, useAsync: true))
-        {
-            await zipStream.CopyToAsync(dest, 81920, ct);
-        }
 
         ZipArchive archive;
         try
         {
-            archive = ZipFile.OpenRead(caminhoZip);
+            archive = new ZipArchive(zipStream, ZipArchiveMode.Read, leaveOpen: true);
         }
         catch (InvalidDataException ex)
         {
@@ -79,11 +68,6 @@ public sealed class ProcessadorZip
         List<ArquivoGravado> arquivos;
         using (archive)
         {
-            var stagingNorm = Path.GetFullPath(pastaStaging);
-            var prefixoSeguro = stagingNorm.EndsWith(Path.DirectorySeparatorChar)
-                ? stagingNorm
-                : stagingNorm + Path.DirectorySeparatorChar;
-
             // Filtra entries (ignora diretorios)
             var entriesArquivo = archive.Entries
                 .Where(e => !string.IsNullOrEmpty(Path.GetFileName(e.FullName)))
@@ -100,11 +84,10 @@ public sealed class ProcessadorZip
                 throw new ZipMuitoGrandeException(
                     $"Zip descompactado teria {totalDescompactado} bytes, limite e {_storage.Zip.MaxBytesDescompactados}");
 
-            // Validacao zip-slip pra todos
+            // Validacao zip-slip
             foreach (var entry in entriesArquivo)
             {
-                var alvo = Path.GetFullPath(Path.Combine(pastaStaging, entry.FullName));
-                if (!alvo.StartsWith(prefixoSeguro, StringComparison.Ordinal))
+                if (entry.FullName.Contains(".."))
                     throw new ZipPathInvalidoException($"Entry com path invalido (zip-slip): {entry.FullName}");
             }
 
@@ -121,24 +104,16 @@ public sealed class ProcessadorZip
             if (entriesXml.Count == 0)
                 throw new ZipVazioException("Zip nao contem nenhum arquivo .xml");
 
-            // Extrai cada XML pra staging com nome interno unico
-            var paraExtrair = new List<(string nomeOriginal, string caminhoStaging)>();
-            foreach (var entry in entriesXml)
-            {
-                var nomeOriginal = Path.GetFileName(entry.FullName);
-                var caminhoSt = Path.Combine(pastaExtraido, $"{Guid.NewGuid():N}.xml");
-                entry.ExtractToFile(caminhoSt, overwrite: false);
-                paraExtrair.Add((nomeOriginal, caminhoSt));
-            }
-
-            // Copia atomica pro destino com rollback em caso de falha
+            // Extrai diretamente no destino com rollback em caso de falha
             var copiados = new List<string>();
             try
             {
-                arquivos = new List<ArquivoGravado>(paraExtrair.Count);
-                foreach (var (nomeOriginal, caminhoSt) in paraExtrair)
+                arquivos = new List<ArquivoGravado>(entriesXml.Count);
+                foreach (var entry in entriesXml)
                 {
-                    var copiado = await _armaz.CopiarPreservandoNomeAsync(pastaDestino, caminhoSt, nomeOriginal, ct);
+                    var nomeOriginal = Path.GetFileName(entry.FullName);
+                    await using var entryStream = entry.Open();
+                    var copiado = await _armaz.CopiarPreservandoNomeAsync(pastaDestino, entryStream, nomeOriginal, ct);
                     copiados.Add(Path.Combine(pastaDestino, copiado.NomeFinal));
                     arquivos.Add(copiado);
                 }
@@ -157,9 +132,6 @@ public sealed class ProcessadorZip
             }
         }
 
-        // archive ja foi disposto aqui — handles do original.zip liberados,
-        // o que permite que o Directory.Delete funcione no Windows
-        Directory.Delete(pastaStaging, recursive: true);
         return new ResultadoLote(idRecebimento, chaveDestino, arquivos);
     }
 }

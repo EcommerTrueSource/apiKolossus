@@ -9,7 +9,6 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IDisposable
     public string TempRoot { get; }
     public string PastaProd { get; }
     public string PastaHmlg { get; }
-    public string PastaStaging { get; }
     public const string Token = "token-de-teste-xyz";
 
     private bool _hmlgQuebrado;
@@ -19,10 +18,8 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IDisposable
         TempRoot = Path.Combine(Path.GetTempPath(), $"kolossus-tests-{Guid.NewGuid():N}");
         PastaProd = Path.Combine(TempRoot, "prod");
         PastaHmlg = Path.Combine(TempRoot, "hmlg");
-        PastaStaging = Path.Combine(TempRoot, "_staging");
         Directory.CreateDirectory(PastaProd);
         Directory.CreateDirectory(PastaHmlg);
-        Directory.CreateDirectory(PastaStaging);
     }
 
     public ApiFixture ComHmlgQuebrado()
@@ -49,7 +46,6 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IDisposable
                 ["Api:Storage:MaxFileSizeMB"] = "1",
                 ["Api:Storage:ExtensoesPermitidas:0"] = ".xml",
                 ["Api:Storage:ExtensoesPermitidas:1"] = ".zip",
-                ["Api:Storage:PastaIntermediaria"] = PastaStaging,
                 ["Api:Storage:Zip:MaxArquivos"] = "1000",
                 ["Api:Storage:Zip:MaxBytesDescompactados"] = (10L * 1024L * 1024L).ToString(),
                 ["Api:Logging:Path"] = Path.Combine(TempRoot, "logs")

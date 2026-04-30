@@ -11,15 +11,12 @@ namespace ApiKolossusSankhya.Tests;
 public class ProcessadorZipTests : IDisposable
 {
     private readonly string _tempRoot;
-    private readonly string _staging;
     private readonly string _destino;
 
     public ProcessadorZipTests()
     {
         _tempRoot = Path.Combine(Path.GetTempPath(), $"kolossus-zip-tests-{Guid.NewGuid():N}");
-        _staging = Path.Combine(_tempRoot, "_staging");
         _destino = Path.Combine(_tempRoot, "prod");
-        Directory.CreateDirectory(_staging);
         Directory.CreateDirectory(_destino);
     }
 
@@ -39,7 +36,6 @@ public class ProcessadorZipTests : IDisposable
             {
                 Destinos = new() { ["PROD"] = _destino },
                 DestinoPadrao = "PROD",
-                PastaIntermediaria = _staging,
                 Zip = new ZipOptions { MaxArquivos = maxArquivos, MaxBytesDescompactados = maxBytes }
             }
         };
@@ -226,49 +222,6 @@ public class ProcessadorZipTests : IDisposable
     }
 
     [Fact]
-    public async Task ProcessarAsync_sucesso_apaga_staging()
-    {
-        var (svc, _) = Criar();
-        var id = Guid.NewGuid().ToString("D");
-        var bytes = ZipBuilder.Build(("a.xml", new byte[] { 1 }));
-        using var stream = new MemoryStream(bytes);
-
-        await svc.ProcessarAsync(stream, "PROD", id);
-
-        Assert.False(Directory.Exists(Path.Combine(_staging, id)));
-    }
-
-    [Fact]
-    public async Task ProcessarAsync_zip_invalido_preserva_staging()
-    {
-        var (svc, _) = Criar();
-        var id = Guid.NewGuid().ToString("D");
-        var bytes = new byte[] { 0x50, 0x4B, 0x03, 0x04, 0xFF, 0xFF };
-        using var stream = new MemoryStream(bytes);
-
-        await Assert.ThrowsAsync<ZipInvalidoException>(
-            () => svc.ProcessarAsync(stream, "PROD", id));
-
-        var pastaStaging = Path.Combine(_staging, id);
-        Assert.True(Directory.Exists(pastaStaging));
-        Assert.True(File.Exists(Path.Combine(pastaStaging, "original.zip")));
-    }
-
-    [Fact]
-    public async Task ProcessarAsync_zip_vazio_preserva_staging()
-    {
-        var (svc, _) = Criar();
-        var id = Guid.NewGuid().ToString("D");
-        var bytes = ZipBuilder.Build(("a.txt", new byte[] { 1 }));
-        using var stream = new MemoryStream(bytes);
-
-        await Assert.ThrowsAsync<ZipVazioException>(
-            () => svc.ProcessarAsync(stream, "PROD", id));
-
-        Assert.True(Directory.Exists(Path.Combine(_staging, id)));
-    }
-
-    [Fact]
     public async Task ProcessarAsync_falha_no_segundo_copy_faz_rollback()
     {
         var opts = new ApiOptions
@@ -278,7 +231,6 @@ public class ProcessadorZipTests : IDisposable
             {
                 Destinos = new() { ["PROD"] = _destino },
                 DestinoPadrao = "PROD",
-                PastaIntermediaria = _staging,
                 Zip = new ZipOptions()
             }
         };
@@ -288,18 +240,16 @@ public class ProcessadorZipTests : IDisposable
         var svc = new ProcessadorZip(
             Options.Create(opts), armazComFalha, NullLogger<ProcessadorZip>.Instance);
 
-        var id = Guid.NewGuid().ToString("D");
         var bytes = ZipBuilder.Build(
             ("a.xml", Encoding.UTF8.GetBytes("<a/>")),
             ("b.xml", Encoding.UTF8.GetBytes("<b/>")));
         using var stream = new MemoryStream(bytes);
 
         await Assert.ThrowsAsync<IOException>(
-            () => svc.ProcessarAsync(stream, "PROD", id));
+            () => svc.ProcessarAsync(stream, "PROD", Guid.NewGuid().ToString("D")));
 
         Assert.False(File.Exists(Path.Combine(_destino, "a.xml")));
         Assert.False(File.Exists(Path.Combine(_destino, "b.xml")));
-        Assert.True(Directory.Exists(Path.Combine(_staging, id)));
     }
 
     private sealed class ArmazenamentoComFalhaNoSegundo : ArmazenamentoArquivos
@@ -311,11 +261,11 @@ public class ProcessadorZipTests : IDisposable
             Microsoft.Extensions.Logging.ILogger<ArmazenamentoArquivos> log) : base(opts, nomeador, log) { }
 
         public override Task<ArquivoGravado> CopiarPreservandoNomeAsync(
-            string pastaDestino, string caminhoOrigem, string nomeDesejado, CancellationToken ct = default)
+            string pastaDestino, Stream origem, string nomeDesejado, CancellationToken ct = default)
         {
             _chamadas++;
             if (_chamadas == 2) throw new IOException("falha simulada na segunda copia");
-            return base.CopiarPreservandoNomeAsync(pastaDestino, caminhoOrigem, nomeDesejado, ct);
+            return base.CopiarPreservandoNomeAsync(pastaDestino, origem, nomeDesejado, ct);
         }
     }
 }

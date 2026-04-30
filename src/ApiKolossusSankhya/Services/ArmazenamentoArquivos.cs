@@ -47,7 +47,7 @@ public class ArmazenamentoArquivos
 
     public virtual async Task<ArquivoGravado> CopiarPreservandoNomeAsync(
         string pastaDestino,
-        string caminhoOrigem,
+        Stream origem,
         string nomeDesejado,
         CancellationToken ct = default)
     {
@@ -80,10 +80,7 @@ public class ArmazenamentoArquivos
             {
                 await using (dest)
                 {
-                    await using var src = new FileStream(
-                        caminhoOrigem, FileMode.Open, FileAccess.Read, FileShare.Read,
-                        bufferSize: 81920, useAsync: true);
-                    await src.CopyToAsync(dest, 81920, ct);
+                    await origem.CopyToAsync(dest, 81920, ct);
                     return new ArquivoGravado(candidato, dest.Length);
                 }
             }

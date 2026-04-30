@@ -194,8 +194,7 @@ public class ArmazenamentoArquivosTests : IDisposable
         var pastaProd = Path.Combine(_tempRoot, "prod");
         Directory.CreateDirectory(pastaProd);
 
-        var origem = Path.Combine(_tempRoot, "origem.xml");
-        await File.WriteAllBytesAsync(origem, new byte[] { 1, 2, 3, 4, 5 });
+        using var origem = new MemoryStream(new byte[] { 1, 2, 3, 4, 5 });
 
         var resultado = await svc.CopiarPreservandoNomeAsync(pastaProd, origem, "nfe.xml");
 
@@ -212,8 +211,7 @@ public class ArmazenamentoArquivosTests : IDisposable
         Directory.CreateDirectory(pasta);
         await File.WriteAllBytesAsync(Path.Combine(pasta, "nfe.xml"), new byte[] { 9 });
 
-        var origem = Path.Combine(_tempRoot, "origem.xml");
-        await File.WriteAllBytesAsync(origem, new byte[] { 1, 2, 3 });
+        using var origem = new MemoryStream(new byte[] { 1, 2, 3 });
 
         var r = await svc.CopiarPreservandoNomeAsync(pasta, origem, "nfe.xml");
 
@@ -232,8 +230,7 @@ public class ArmazenamentoArquivosTests : IDisposable
         await File.WriteAllBytesAsync(Path.Combine(pasta, "nfe_2.xml"), new byte[] { 9 });
         await File.WriteAllBytesAsync(Path.Combine(pasta, "nfe_3.xml"), new byte[] { 9 });
 
-        var origem = Path.Combine(_tempRoot, "origem.xml");
-        await File.WriteAllBytesAsync(origem, new byte[] { 1 });
+        using var origem = new MemoryStream(new byte[] { 1 });
 
         var r = await svc.CopiarPreservandoNomeAsync(pasta, origem, "nfe.xml");
 
@@ -248,8 +245,7 @@ public class ArmazenamentoArquivosTests : IDisposable
         Directory.CreateDirectory(pasta);
         await File.WriteAllBytesAsync(Path.Combine(pasta, "arquivo"), new byte[] { 9 });
 
-        var origem = Path.Combine(_tempRoot, "origem");
-        await File.WriteAllBytesAsync(origem, new byte[] { 1 });
+        using var origem = new MemoryStream(new byte[] { 1 });
 
         var r = await svc.CopiarPreservandoNomeAsync(pasta, origem, "arquivo");
 

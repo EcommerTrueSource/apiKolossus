@@ -65,39 +65,10 @@ try
         Log.Fatal("Nenhum destino configurado em Api:Storage:Destinos. Abortando startup.");
         Environment.Exit(3);
     }
-    if (string.IsNullOrWhiteSpace(opts.Storage.PastaIntermediaria))
-    {
-        Log.Fatal("Api:Storage:PastaIntermediaria nao configurado. Abortando startup.");
-        Environment.Exit(6);
-    }
     if (opts.Storage.Zip.MaxArquivos <= 0 || opts.Storage.Zip.MaxBytesDescompactados <= 0)
     {
         Log.Fatal("Api:Storage:Zip limites devem ser maiores que zero. Abortando startup.");
-        Environment.Exit(7);
-    }
-
-    var stagingNorm = Path.GetFullPath(opts.Storage.PastaIntermediaria);
-    foreach (var (chave, pasta) in opts.Storage.Destinos)
-    {
-        var destNorm = Path.GetFullPath(pasta);
-        if (string.Equals(stagingNorm, destNorm, StringComparison.Ordinal))
-        {
-            Log.Fatal("PastaIntermediaria nao pode coincidir com destino {Chave}: {Pasta}", chave, pasta);
-            Environment.Exit(8);
-        }
-    }
-
-    try
-    {
-        Directory.CreateDirectory(opts.Storage.PastaIntermediaria);
-        var sonda = Path.Combine(opts.Storage.PastaIntermediaria, $".healthcheck-{Guid.NewGuid():N}");
-        File.WriteAllBytes(sonda, Array.Empty<byte>());
-        File.Delete(sonda);
-    }
-    catch (Exception stagingEx)
-    {
-        Log.Fatal(stagingEx, "PastaIntermediaria {Pasta} nao gravavel.", opts.Storage.PastaIntermediaria);
-        Environment.Exit(9);
+        Environment.Exit(6);
     }
 
     var armaz = app.Services.GetRequiredService<ArmazenamentoArquivos>();
