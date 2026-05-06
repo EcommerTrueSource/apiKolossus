@@ -141,3 +141,4 @@ dotnet test
 Em producao, coloque Nginx ou IIS na frente do Kestrel para TLS e rate limiting.
 No Nginx, lembre-se de ajustar `client_max_body_size` para combinar com
 `MaxFileSizeMB`.
+# apiKolossus
